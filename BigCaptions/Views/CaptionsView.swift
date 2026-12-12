@@ -8,8 +8,9 @@ struct CaptionsView: View {
     
     /// Dynamic font size based on device
     private var captionFontSize: CGFloat {
-        // iPad gets larger text, iPhone gets slightly smaller but still very readable
-        UIDevice.current.userInterfaceIdiom == .pad ? 60 : 48
+        // iPad gets much larger text to fill its screen; long captions still
+        // shrink to fit. iPhone is smaller but still very readable.
+        UIDevice.current.userInterfaceIdiom == .pad ? 88 : 48
     }
 
     private let lineSpacing: CGFloat = 12
