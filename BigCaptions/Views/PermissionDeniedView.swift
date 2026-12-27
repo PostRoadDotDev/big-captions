@@ -24,7 +24,7 @@ struct PermissionDeniedView: View {
                 
                 // Explanation
                 VStack(spacing: 20) {
-                    Text("BigCaptions needs access to your microphone and speech recognition to show captions.")
+                    Text("Big Captions needs access to your microphone and speech recognition to show captions.")
                         .font(.system(size: 22, weight: .medium))
                         .foregroundColor(.white.opacity(0.9))
                         .multilineTextAlignment(.center)
@@ -39,8 +39,8 @@ struct PermissionDeniedView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     stepRow(number: 1, text: "Open Settings app")
                     stepRow(number: 2, text: "Tap Privacy & Security")
-                    stepRow(number: 3, text: "Enable Microphone for BigCaptions")
-                    stepRow(number: 4, text: "Enable Speech Recognition for BigCaptions")
+                    stepRow(number: 3, text: "Enable Microphone for Big Captions")
+                    stepRow(number: 4, text: "Enable Speech Recognition for Big Captions")
                 }
                 .padding(.horizontal, 40)
                 .padding(.vertical, 30)

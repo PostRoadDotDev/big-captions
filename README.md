@@ -1,4 +1,4 @@
-# BigCaptions
+# Big Captions
 
 Full-screen live captions for iPhone and iPad.
 
@@ -20,10 +20,10 @@ Captions are in US English by default. You can [change the language](#make-it-yo
 
 ## Set up a dedicated device
 
-BigCaptions works well on an iPad that stays on a table or stand. Two built-in settings help keep it simple:
+Big Captions works well on an iPad that stays on a table or stand. Two built-in settings help keep it simple:
 
 - **Focus** silences notifications so they don't cover the captions. Turn on Do Not Disturb, or set up your own in **Settings > Focus**.
-- **Guided Access** keeps the device in one app, so a stray tap or swipe doesn't leave the captions. Turn it on in **Settings > Accessibility > Guided Access**. Then open BigCaptions and triple-click the top button, or the Home button on iPads that have one.
+- **Guided Access** keeps the device in one app, so a stray tap or swipe doesn't leave the captions. Turn it on in **Settings > Accessibility > Guided Access**. Then open Big Captions and triple-click the top button, or the Home button on iPads that have one.
 
 After that, just open the app and it goes.
 

@@ -304,8 +304,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BigCaptions/Info.plist;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "BigCaptions needs microphone access to hear speech and display it as captions on your screen.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "BigCaptions needs speech recognition to convert spoken words into text captions that appear on your screen.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Big Captions needs microphone access to hear speech and display it as captions on your screen.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Big Captions needs speech recognition to convert spoken words into text captions that appear on your screen.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -337,8 +337,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = BigCaptions/Info.plist;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "BigCaptions needs microphone access to hear speech and display it as captions on your screen.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "BigCaptions needs speech recognition to convert spoken words into text captions that appear on your screen.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Big Captions needs microphone access to hear speech and display it as captions on your screen.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Big Captions needs speech recognition to convert spoken words into text captions that appear on your screen.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

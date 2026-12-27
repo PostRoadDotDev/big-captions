@@ -2,12 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDisplayName</key>
+	<string>Big Captions</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>BigCaptions needs microphone access to hear speech and display it as captions on your screen.</string>
+	<string>Big Captions needs microphone access to hear speech and display it as captions on your screen.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>BigCaptions needs speech recognition to convert spoken words into text captions that appear on your screen.</string>
+	<string>Big Captions needs speech recognition to convert spoken words into text captions that appear on your screen.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

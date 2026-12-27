@@ -1,12 +1,12 @@
-# BigCaptions Privacy Policy
+# Big Captions Privacy Policy
 
 Last updated: December 27, 2026
 
-BigCaptions does not collect any data.
+Big Captions does not collect any data.
 
 ## Microphone and speech
 
-BigCaptions uses the microphone to hear speech and show it as captions. Apple's Speech framework turns the speech into text on your device.
+Big Captions uses the microphone to hear speech and show it as captions. Apple's Speech framework turns the speech into text on your device.
 
 - Audio is not recorded, saved or sent to us or anyone else.
 - Captions are not saved. They exist only while the app is showing them.
@@ -14,7 +14,7 @@ BigCaptions uses the microphone to hear speech and show it as captions. Apple's 
 
 ## What we don't do
 
-BigCaptions has no accounts, ads, analytics or tracking. It contains no third-party code.
+Big Captions has no accounts, ads, analytics or tracking. It contains no third-party code.
 
 ## Apple services
 
@@ -26,7 +26,7 @@ You can turn off microphone or speech recognition access at any time in **Settin
 
 ## Modified versions
 
-BigCaptions is open source. This policy covers only the version we publish, not versions that other people make.
+Big Captions is open source. This policy covers only the version we publish, not versions that other people make.
 
 ## Changes
 
