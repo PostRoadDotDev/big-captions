@@ -14,7 +14,7 @@ Open the app and it starts listening. Speech appears as large, bold white text o
 - **Text fits the screen.** Long captions shrink to fit. If they still don't fit, the oldest lines slide off the top.
 - **Each turn starts fresh.** After a 1.5 second pause, the next words replace the old ones.
 - **The screen stays on** while the app is open.
-- **It recovers by itself.** Captions restart after a phone call, a Siri request or a headphone change.
+- **It recovers by itself.** Captions restart after a phone call, a Siri request or a headphone change. If they stay paused, a notice says so.
 
 Captions are in US English by default. You can [change the language](#make-it-your-own) in the code.
 
@@ -52,7 +52,7 @@ Use a real device. Speech transcription may not be available in the simulator.
 3. Choose your own team.
 4. Change the bundle identifier from `com.bigcaptions.app` to something unique, such as `com.yourname.captions`.
 5. Select your device and press Run.
-6. Allow microphone and speech recognition access when asked.
+6. Allow microphone access when asked.
 
 There are no packages to install.
 
@@ -69,7 +69,7 @@ Fork it and change whatever you need. These are good places to start:
 | Pause before a new caption | `silenceGap` in [SpeechRecognizer.swift](BigCaptions/Services/SpeechRecognizer.swift) |
 | App icon | `AppIcon` in [Assets.xcassets](BigCaptions/Assets.xcassets) |
 
-The language must be one that Apple's `SpeechTranscriber` supports. The app shows a message if it isn't.
+The language must be one that Apple's `SpeechTranscriber` supports, or `DictationTranscriber` on older devices. The app shows a message if it isn't.
 
 ## How the code is organized
 

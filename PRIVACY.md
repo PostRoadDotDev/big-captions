@@ -22,7 +22,7 @@ iOS may download a speech model from Apple the first time you open the app. Appl
 
 ## Your choices
 
-You can turn off microphone or speech recognition access at any time in **Settings > Privacy & Security**. Captions won't work without both.
+You can turn off microphone access at any time in **Settings > Privacy & Security**. Captions won't work without it. Version 1.0 also asks for speech recognition access, and later versions don't need it.
 
 ## Modified versions
 

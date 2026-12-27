@@ -62,7 +62,7 @@ final class CaptionsViewModel: ObservableObject {
                 case .authorized:
                     self?.isAuthorized = true
                     self?.showPermissionDenied = false
-                case .denied, .restricted:
+                case .denied:
                     self?.isAuthorized = false
                     self?.showPermissionDenied = true
                 case .notDetermined:
@@ -75,7 +75,7 @@ final class CaptionsViewModel: ObservableObject {
     
     // MARK: - Actions
     
-    /// Request permissions and start listening
+    /// Request microphone access and start listening
     func onAppear() async {
         await speechRecognizer.requestAuthorization()
         await startListening()

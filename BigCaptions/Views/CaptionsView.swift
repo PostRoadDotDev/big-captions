@@ -5,6 +5,10 @@ struct CaptionsView: View {
     
     @StateObject private var viewModel = CaptionsViewModel()
     @Environment(\.scenePhase) private var scenePhase
+
+    /// Set once listening has been down for a moment while an old caption is
+    /// still up, so nobody waits on words that aren't coming.
+    @State private var showPausedNotice = false
     
     /// Dynamic font size based on device
     private var captionFontSize: CGFloat {
@@ -24,6 +28,11 @@ struct CaptionsView: View {
                 PermissionDeniedView()
             } else {
                 captionContent
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if showPausedNotice && !viewModel.captionText.isEmpty {
+                            pausedNotice
+                        }
+                    }
             }
         }
         .task {
@@ -43,6 +52,14 @@ struct CaptionsView: View {
             default:
                 break
             }
+        }
+        .task(id: viewModel.isListening) {
+            showPausedNotice = false
+            guard !viewModel.isListening else { return }
+            // Brief restarts, such as plugging in headphones, need no notice.
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            showPausedNotice = true
         }
         .persistentSystemOverlays(.hidden)
     }
@@ -84,14 +101,24 @@ struct CaptionsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
     
+    private var pausedNotice: some View {
+        Label(viewModel.errorMessage ?? "Captions paused. Restarting...", systemImage: "mic.slash.fill")
+            .font(.system(size: captionFontSize * 0.5, weight: .bold))
+            .foregroundColor(.black)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+            .background(Color.orange)
+    }
+
     private var waitingText: String {
         if viewModel.isListening {
             return "Listening..."
-        } else if let errorMessage = viewModel.errorMessage {
-            return errorMessage
         } else if viewModel.isPreparingModel {
             // First launch downloads the on-device speech model.
             return "Preparing language model..."
+        } else if let errorMessage = viewModel.errorMessage {
+            return errorMessage
         } else {
             return "Starting..."
         }

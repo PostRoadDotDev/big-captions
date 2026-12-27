@@ -1,68 +1,60 @@
 import SwiftUI
 
-/// Full-screen view explaining how to enable permissions
+/// Full-screen view explaining how to turn the microphone on
 struct PermissionDeniedView: View {
     
     var body: some View {
-        ZStack {
-            // Background
-            Color.black.ignoresSafeArea()
-            
-            VStack(spacing: 40) {
-                Spacer()
-                
-                // Icon
+        // The steps scroll on small or sideways screens. The button never does,
+        // so it is always in reach.
+        ScrollView {
+            VStack(spacing: 32) {
                 Image(systemName: "mic.slash.circle.fill")
                     .font(.system(size: 80))
                     .foregroundColor(.orange)
                 
-                // Title
                 Text("Microphone Access Needed")
                     .font(.system(size: 32, weight: .bold))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
                 
-                // Explanation
-                VStack(spacing: 20) {
-                    Text("Big Captions needs access to your microphone and speech recognition to show captions.")
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundColor(.white.opacity(0.9))
-                        .multilineTextAlignment(.center)
-                    
-                    Text("Please enable these in Settings:")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundColor(.white.opacity(0.8))
-                }
-                .padding(.horizontal, 30)
+                Text("Big Captions needs your microphone to hear speech and show captions.")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundColor(.white.opacity(0.9))
+                    .multilineTextAlignment(.center)
                 
-                // Steps
                 VStack(alignment: .leading, spacing: 16) {
-                    stepRow(number: 1, text: "Open Settings app")
-                    stepRow(number: 2, text: "Tap Privacy & Security")
-                    stepRow(number: 3, text: "Enable Microphone for Big Captions")
-                    stepRow(number: 4, text: "Enable Speech Recognition for Big Captions")
+                    stepRow(number: 1, text: "Tap Open Settings below")
+                    stepRow(number: 2, text: "Turn on Microphone")
+                    stepRow(number: 3, text: "Come back to Big Captions")
                 }
-                .padding(.horizontal, 40)
-                .padding(.vertical, 30)
-                
-                // Open Settings Button
-                Button(action: openSettings) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "gear")
-                            .font(.system(size: 22, weight: .semibold))
-                        Text("Open Settings")
-                            .font(.system(size: 22, weight: .bold))
-                    }
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 40)
-                    .padding(.vertical, 18)
-                    .background(Color.white)
-                    .cornerRadius(16)
-                }
-                
-                Spacer()
-                Spacer()
             }
+            .padding(.horizontal, 30)
+            .padding(.vertical, 40)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            openSettingsButton
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity)
+                .background(Color.black)
+        }
+        .background(Color.black.ignoresSafeArea())
+    }
+    
+    private var openSettingsButton: some View {
+        Button(action: openSettings) {
+            HStack(spacing: 12) {
+                Image(systemName: "gear")
+                    .font(.system(size: 22, weight: .semibold))
+                Text("Open Settings")
+                    .font(.system(size: 22, weight: .bold))
+            }
+            .foregroundColor(.black)
+            .padding(.horizontal, 40)
+            .padding(.vertical, 18)
+            .background(Color.white)
+            .cornerRadius(16)
         }
     }
     

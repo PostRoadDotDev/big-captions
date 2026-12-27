@@ -8,6 +8,9 @@ import AVFoundation
 /// lifetime of the session. There is no session length limit, so there is no
 /// restart loop, no stitching of text across sessions, and no window in which
 /// speech is dropped while a new request spins up.
+///
+/// Everything runs on the device, so the microphone is the only permission
+/// needed. The speech recognition prompt applies only to `SFSpeechRecognizer`.
 @MainActor
 final class SpeechRecognizer: ObservableObject {
 
@@ -30,24 +33,29 @@ final class SpeechRecognizer: ObservableObject {
         case notDetermined
         case authorized
         case denied
-        case restricted
     }
 
     enum RecognizerError: LocalizedError {
-        case transcriberUnavailable
-        case unsupportedLocale(Locale)
-        case noCompatibleAudioFormat
+        case unsupportedDevice
+        case modelDownloadFailed
+        case microphoneUnavailable
+        case couldNotStart
 
         var errorDescription: String? {
             switch self {
-            case .transcriberUnavailable:
-                return "Speech transcription is unavailable on this device."
-            case .unsupportedLocale(let locale):
-                return "Speech transcription is not supported for \(locale.identifier)."
-            case .noCompatibleAudioFormat:
-                return "No audio format compatible with the transcriber is available."
+            case .unsupportedDevice:
+                return "This device does not support live captions in English."
+            case .modelDownloadFailed:
+                return "Could not download the speech model. Check your internet connection. Trying again..."
+            case .microphoneUnavailable:
+                return "The microphone is not available. Trying again..."
+            case .couldNotStart:
+                return "Captions could not start. Trying again..."
             }
         }
+
+        /// Whether trying again could help.
+        var isPermanent: Bool { self == .unsupportedDevice }
     }
 
     // MARK: - Private Properties
@@ -92,7 +100,12 @@ final class SpeechRecognizer: ObservableObject {
     private var tapInstalled = false
     private var engineIsLive = false
 
-    private let maxStartAttempts = 5
+    /// Consecutive failed starts, which set how long to wait before the next.
+    private var failures = 0
+    private let maxRetryDelay = 10
+    private var retryTask: Task<Void, Never>?
+    private var watchdogTask: Task<Void, Never>?
+
     private var notificationObservers: [NSObjectProtocol] = []
 
     init() {
@@ -101,47 +114,13 @@ final class SpeechRecognizer: ObservableObject {
 
     // MARK: - Authorization
 
-    /// Request both microphone and speech recognition permissions
     func requestAuthorization() async {
-        // Request microphone permission first
-        let microphoneGranted = await requestMicrophoneAccess()
-
-        guard microphoneGranted else {
-            authorizationStatus = .denied
-            return
-        }
-
-        // Then request speech recognition permission
-        await requestSpeechRecognitionAccess()
-    }
-
-    private func requestMicrophoneAccess() async -> Bool {
-        await withCheckedContinuation { continuation in
+        let granted = await withCheckedContinuation { continuation in
             AVAudioApplication.requestRecordPermission { granted in
                 continuation.resume(returning: granted)
             }
         }
-    }
-
-    private func requestSpeechRecognitionAccess() async {
-        let status = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { status in
-                continuation.resume(returning: status)
-            }
-        }
-
-        switch status {
-        case .authorized:
-            authorizationStatus = .authorized
-        case .denied:
-            authorizationStatus = .denied
-        case .restricted:
-            authorizationStatus = .restricted
-        case .notDetermined:
-            authorizationStatus = .notDetermined
-        @unknown default:
-            authorizationStatus = .denied
-        }
+        authorizationStatus = granted ? .authorized : .denied
     }
 
     // MARK: - Transcription Control
@@ -151,14 +130,46 @@ final class SpeechRecognizer: ObservableObject {
     func startTranscribing() async {
         guard authorizationStatus == .authorized else { return }
         wantsListening = true
+        // A fresh request should not sit out a retry delay left from earlier.
+        retryTask?.cancel()
+        failures = 0
+        startWatchdog()
         await reconcile()
     }
 
     /// Tear the pipeline down and bring it back up, if captions are wanted.
     private func requestRestart() {
         guard wantsListening else { return }
+        retryTask?.cancel()
         restartRequested = true
         Task { await reconcile() }
+    }
+
+    /// Try again after `seconds`, for as long as captions are wanted. Whoever is
+    /// reading the screen may not know how to restart the app, so never give up.
+    private func scheduleRetry(after seconds: Int) {
+        retryTask?.cancel()
+        retryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.requestRestart()
+        }
+    }
+
+    /// The system can stop the engine without sending a notification we can act
+    /// on, so check that it is really running whenever we claim to be listening.
+    private func startWatchdog() {
+        guard watchdogTask == nil else { return }
+        watchdogTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled, let self else { return }
+                if self.isListening, !self.isReconciling, !self.audioEngine.isRunning {
+                    self.isListening = false
+                    self.requestRestart()
+                }
+            }
+        }
     }
 
     /// Drive the pipeline toward what `wantsListening` asks for. Only one copy
@@ -172,9 +183,7 @@ final class SpeechRecognizer: ObservableObject {
         isReconciling = true
         defer { isReconciling = false }
 
-        var failures = 0
-
-        while true {
+        repeat {
             reconcileAgain = false
 
             if !wantsListening {
@@ -182,35 +191,39 @@ final class SpeechRecognizer: ObservableObject {
                 await stopTranscribing()
                 await deactivateAudioSession()
             } else if restartRequested || !isListening {
-                if restartRequested {
-                    restartRequested = false
-                    await stopTranscribing()
+                let isRestart = restartRequested
+                restartRequested = false
+                // Always clear out the last attempt: an interruption can leave
+                // the tap installed, and installing a second one crashes.
+                await stopTranscribing()
+                if isRestart {
                     // Give the audio hardware a moment to settle after a change.
                     try? await Task.sleep(for: .milliseconds(300))
                 }
-
                 if wantsListening {
-                    do {
-                        try await beginAnalysis()
-                        isListening = true
-                        errorMessage = nil
-                    } catch {
-                        print("Failed to start transcription: \(error.localizedDescription)")
-                        await stopTranscribing()
-                        errorMessage = error.localizedDescription
-
-                        // The microphone may be briefly unavailable (a call, Siri),
-                        // so try again a few times before giving up.
-                        failures += 1
-                        if failures < maxStartAttempts {
-                            try? await Task.sleep(for: .seconds(failures))
-                            reconcileAgain = true
-                        }
-                    }
+                    await attemptStart()
                 }
             }
+        } while reconcileAgain || (restartRequested && wantsListening)
+    }
 
-            guard reconcileAgain || (restartRequested && wantsListening) else { break }
+    private func attemptStart() async {
+        do {
+            try await beginAnalysis()
+            isListening = true
+            errorMessage = nil
+            failures = 0
+        } catch {
+            print("Failed to start transcription: \(error)")
+            await stopTranscribing()
+
+            let known = error as? RecognizerError
+            errorMessage = (known ?? .couldNotStart).localizedDescription
+            guard known?.isPermanent != true, wantsListening else { return }
+
+            // The microphone may be in use (a call, Siri) or the network down.
+            failures += 1
+            scheduleRetry(after: min(failures, maxRetryDelay))
         }
     }
 
@@ -228,6 +241,9 @@ final class SpeechRecognizer: ObservableObject {
         if tapInstalled {
             audioEngine.inputNode.removeTap(onBus: 0)
             tapInstalled = false
+            // An engine remembers the input format it started with. Use a new one
+            // next time, since the microphone may have changed.
+            audioEngine = AVAudioEngine()
         }
 
         // Close the input stream first so the analyzer sees a clean end of input.
@@ -246,13 +262,22 @@ final class SpeechRecognizer: ObservableObject {
     private func observeAudioEvents() {
         let center = NotificationCenter.default
 
-        // Another app, a call, or Siri took the microphone and has given it back.
+        // Another app, a call, or Siri took the microphone or gave it back.
         notificationObservers.append(center.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] notification in
             let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            guard rawType == AVAudioSession.InterruptionType.ended.rawValue else { return }
-            MainActor.assumeIsolated { self?.requestRestart() }
+            let began = rawType == AVAudioSession.InterruptionType.began.rawValue
+            MainActor.assumeIsolated {
+                guard let self, self.wantsListening else { return }
+                if began {
+                    self.isListening = false
+                    // The end of an interruption is not always announced.
+                    self.scheduleRetry(after: self.maxRetryDelay)
+                } else {
+                    self.requestRestart()
+                }
+            }
         })
 
         // The input hardware changed (headphones, AirPods), which stops the engine.
@@ -282,22 +307,46 @@ final class SpeechRecognizer: ObservableObject {
     // MARK: - Analysis Setup
 
     private func beginAnalysis() async throws {
-        guard SpeechTranscriber.isAvailable else {
-            throw RecognizerError.transcriberUnavailable
-        }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: requestedLocale) else {
-            throw RecognizerError.unsupportedLocale(requestedLocale)
-        }
-
         // .progressiveTranscription reports volatile results as speech arrives and
         // finalizes them behind, which is the shape a live caption wants.
-        let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+        if SpeechTranscriber.isAvailable,
+           let locale = await SpeechTranscriber.supportedLocale(equivalentTo: requestedLocale) {
+            let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+            try await run(transcriber, locale: locale) { ($0.text, $0.isFinal) }
+        } else if let locale = await DictationTranscriber.supportedLocale(equivalentTo: requestedLocale) {
+            // Older devices can't run SpeechTranscriber. This one uses the same
+            // models as keyboard dictation.
+            // Finalizing often keeps old words from reappearing in a new turn.
+            let transcriber = DictationTranscriber(
+                locale: locale,
+                contentHints: [],
+                transcriptionOptions: [.punctuation],
+                reportingOptions: [.volatileResults, .frequentFinalization],
+                attributeOptions: []
+            )
+            try await run(transcriber, locale: locale) { ($0.text, $0.isFinal) }
+        } else {
+            throw RecognizerError.unsupportedDevice
+        }
+    }
 
+    /// Start analyzing the microphone with `transcriber`. `read` pulls out the
+    /// text, and whether it is final, from that transcriber's own result type.
+    private func run<Transcriber: SpeechModule>(
+        _ transcriber: Transcriber,
+        locale: Locale,
+        read: @escaping (Transcriber.Result) -> (text: AttributedString, isFinal: Bool)
+    ) async throws {
         let modules: [any SpeechModule] = [transcriber]
-        try await prepareModel(for: modules, locale: locale)
+        do {
+            try await prepareModel(for: modules, locale: locale)
+        } catch {
+            print("Failed to prepare the speech model: \(error)")
+            throw RecognizerError.modelDownloadFailed
+        }
 
         guard let analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: modules) else {
-            throw RecognizerError.noCompatibleAudioFormat
+            throw RecognizerError.couldNotStart
         }
 
         let analyzer = SpeechAnalyzer(
@@ -307,9 +356,13 @@ final class SpeechRecognizer: ObservableObject {
         self.analyzer = analyzer
 
         resetTurn()
-        consumeResults(from: transcriber)
+        consumeResults(from: transcriber, read: read)
 
-        try await activateAudioSession()
+        do {
+            try await activateAudioSession()
+        } catch {
+            throw RecognizerError.microphoneUnavailable
+        }
         let inputSequence = try startAudioEngine(analyzerFormat: analyzerFormat)
         try await analyzer.start(inputSequence: inputSequence)
     }
@@ -333,11 +386,15 @@ final class SpeechRecognizer: ObservableObject {
 
     // MARK: - Results
 
-    private func consumeResults(from transcriber: SpeechTranscriber) {
+    private func consumeResults<Transcriber: SpeechModule>(
+        from transcriber: Transcriber,
+        read: @escaping (Transcriber.Result) -> (text: AttributedString, isFinal: Bool)
+    ) {
         transcriptionTask = Task { [weak self] in
             do {
                 for try await result in transcriber.results {
-                    self?.apply(result)
+                    let (text, isFinal) = read(result)
+                    self?.apply(text, isFinal: isFinal)
                 }
             } catch {
                 print("Transcription stream ended: \(error.localizedDescription)")
@@ -351,18 +408,18 @@ final class SpeechRecognizer: ObservableObject {
         }
     }
 
-    private func apply(_ result: SpeechTranscriber.Result) {
+    private func apply(_ text: AttributedString, isFinal: Bool) {
         // A silence closed the previous turn, so this speech starts a new one.
         if isTurnFrozen {
             resetTurn()
         }
 
-        if result.isFinal {
-            finalizedText += result.text
+        if isFinal {
+            finalizedText += text
             volatileText = AttributedString()
             trimFinalizedText()
         } else {
-            volatileText = result.text
+            volatileText = text
         }
 
         var combined = finalizedText
@@ -429,11 +486,15 @@ final class SpeechRecognizer: ObservableObject {
     }
 
     private func startAudioEngine(analyzerFormat: AVAudioFormat) throws -> AsyncStream<AnalyzerInput> {
-        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
-        inputContinuation = continuation
-
         let inputNode = audioEngine.inputNode
         let recordingFormat = inputNode.outputFormat(forBus: 0)
+        // With no working microphone the format is empty, and tapping it crashes.
+        guard recordingFormat.sampleRate > 0, recordingFormat.channelCount > 0 else {
+            throw RecognizerError.microphoneUnavailable
+        }
+
+        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
+        inputContinuation = continuation
         let converter = AudioFormatConverter(from: recordingFormat, to: analyzerFormat)
 
         // This tap runs on a realtime audio thread, so it only touches the
@@ -456,6 +517,9 @@ final class SpeechRecognizer: ObservableObject {
     /// Stop captions and release the microphone until `startTranscribing()`.
     func cleanup() async {
         wantsListening = false
+        retryTask?.cancel()
+        watchdogTask?.cancel()
+        watchdogTask = nil
         await reconcile()
     }
 }

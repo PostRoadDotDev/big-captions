@@ -8,8 +8,6 @@
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Big Captions needs microphone access to hear speech and display it as captions on your screen.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Big Captions needs speech recognition to convert spoken words into text captions that appear on your screen.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
