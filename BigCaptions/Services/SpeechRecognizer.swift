@@ -188,14 +188,14 @@ final class SpeechRecognizer: ObservableObject {
 
             if !wantsListening {
                 restartRequested = false
-                await stopTranscribing()
+                stopTranscribing()
                 await deactivateAudioSession()
             } else if restartRequested || !isListening {
                 let isRestart = restartRequested
                 restartRequested = false
                 // Always clear out the last attempt: an interruption can leave
                 // the tap installed, and installing a second one crashes.
-                await stopTranscribing()
+                stopTranscribing()
                 if isRestart {
                     // Give the audio hardware a moment to settle after a change.
                     try? await Task.sleep(for: .milliseconds(300))
@@ -215,7 +215,7 @@ final class SpeechRecognizer: ObservableObject {
             failures = 0
         } catch {
             print("Failed to start transcription: \(error)")
-            await stopTranscribing()
+            stopTranscribing()
 
             let known = error as? RecognizerError
             errorMessage = (known ?? .couldNotStart).localizedDescription
@@ -228,7 +228,7 @@ final class SpeechRecognizer: ObservableObject {
     }
 
     /// Stop the audio engine and the analyzer. Leaves `wantsListening` alone.
-    private func stopTranscribing() async {
+    private func stopTranscribing() {
         transcriptionTask?.cancel()
         transcriptionTask = nil
         silenceTask?.cancel()
@@ -246,15 +246,18 @@ final class SpeechRecognizer: ObservableObject {
             audioEngine = AVAudioEngine()
         }
 
-        // Close the input stream first so the analyzer sees a clean end of input.
         inputContinuation?.finish()
         inputContinuation = nil
-
-        let finishing = analyzer
-        analyzer = nil
         isListening = false
 
-        try? await finishing?.finalizeAndFinishThroughEndOfInput()
+        // Cancel rather than finalize. Finalizing waits for an input sequence to
+        // end, so it never returns if the microphone failed before one started
+        // (Siri or a call still had it), and that would block every retry.
+        // Nothing reads the last results anyway, and nothing waits on this.
+        if let finishing = analyzer {
+            analyzer = nil
+            Task { await finishing.cancelAndFinishNow() }
+        }
     }
 
     // MARK: - Interruption Recovery
@@ -393,6 +396,9 @@ final class SpeechRecognizer: ObservableObject {
         transcriptionTask = Task { [weak self] in
             do {
                 for try await result in transcriber.results {
+                    // A result already on its way when captions stopped must not
+                    // put text back on a screen that was just cleared.
+                    guard !Task.isCancelled else { break }
                     let (text, isFinal) = read(result)
                     self?.apply(text, isFinal: isFinal)
                 }
@@ -409,9 +415,14 @@ final class SpeechRecognizer: ObservableObject {
     }
 
     private func apply(_ text: AttributedString, isFinal: Bool) {
-        // A silence closed the previous turn, so this speech starts a new one.
         if isTurnFrozen {
-            resetTurn()
+            // A final result that arrives after the pause, while unfinished text
+            // is still on screen, settles that text. It is not new speech, so it
+            // must not start a turn. Anything else is the next utterance.
+            let settlesShownText = isFinal && !volatileText.characters.isEmpty
+            if !settlesShownText {
+                resetTurn()
+            }
         }
 
         if isFinal {
@@ -428,7 +439,14 @@ final class SpeechRecognizer: ObservableObject {
 
         // Only restart the countdown when the text actually changed, so repeated
         // volatile updates during a pause can't keep the turn alive forever.
-        guard updated != transcript else { return }
+        guard updated != transcript else {
+            // An open turn always needs a countdown, or it would never close and
+            // the next utterance would be added to this one.
+            if !isTurnFrozen && silenceTask == nil {
+                scheduleTurnFreeze()
+            }
+            return
+        }
         transcript = updated
         scheduleTurnFreeze()
     }
@@ -442,6 +460,7 @@ final class SpeechRecognizer: ObservableObject {
             try? await Task.sleep(for: gap)
             guard !Task.isCancelled else { return }
             self?.isTurnFrozen = true
+            self?.silenceTask = nil
         }
     }
 
@@ -470,7 +489,7 @@ final class SpeechRecognizer: ObservableObject {
     private nonisolated func activateAudioSession() async throws {
         try await Task.detached(priority: .userInitiated) {
             let audioSession = AVAudioSession.sharedInstance()
-            try audioSession.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try audioSession.setCategory(.record, mode: .measurement)
             try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
         }.value
     }
@@ -520,6 +539,10 @@ final class SpeechRecognizer: ObservableObject {
         retryTask?.cancel()
         watchdogTask?.cancel()
         watchdogTask = nil
+        // Captions can be private. Don't keep the last conversation around for
+        // the app switcher or for whoever picks the device up next.
+        transcript = ""
+        resetTurn()
         await reconcile()
     }
 }

@@ -9,6 +9,13 @@ struct CaptionsView: View {
     /// Set once listening has been down for a moment while an old caption is
     /// still up, so nobody waits on words that aren't coming.
     @State private var showPausedNotice = false
+
+    /// Captions can be private, so hide them whenever the app is not in front:
+    /// in the app switcher, and in the picture iOS keeps of the app. A Mac has
+    /// neither, and there the window should stay readable beside other apps.
+    private var hidesCaptions: Bool {
+        scenePhase != .active && !ProcessInfo.processInfo.isiOSAppOnMac
+    }
     
     /// Dynamic font size based on device
     private var captionFontSize: CGFloat {
@@ -33,6 +40,11 @@ struct CaptionsView: View {
                             pausedNotice
                         }
                     }
+            }
+        }
+        .overlay {
+            if hidesCaptions {
+                Color.black.ignoresSafeArea()
             }
         }
         .task {
