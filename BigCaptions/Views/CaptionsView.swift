@@ -94,7 +94,7 @@ struct CaptionsView: View {
     private func captionText(scale: CGFloat) -> some View {
         Text(viewModel.captionText.isEmpty ? waitingText : viewModel.captionText)
             .font(.system(size: captionFontSize * scale, weight: .bold))
-            .foregroundColor(viewModel.captionText.isEmpty ? .white.opacity(0.4) : .white)
+            .foregroundColor(viewModel.captionText.isEmpty ? .white.opacity(0.7) : .white)
             .multilineTextAlignment(.leading)
             .lineSpacing(lineSpacing * scale)
             .fixedSize(horizontal: false, vertical: true)
